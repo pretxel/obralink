@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import prisma from "@/lib/prisma"; // Real DB import
+import { requireAdmin } from "@/lib/auth";
 import { ArrowLeft, Calendar, MapPin, Image as ImageIcon, Share2, FileText } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -15,11 +16,12 @@ export default async function UpdateDetailsPage({
 }: { 
   params: Promise<{ id: string; updateId: string }> 
 }) {
+  await requireAdmin();
   const { id: projectId, updateId } = await params;
 
   // Fetch Update Details with Project Info
   const update = await prisma.progressUpdate.findUnique({
-    where: { id: updateId },
+    where: { id: updateId, projectId },
     include: {
       project: true
     }

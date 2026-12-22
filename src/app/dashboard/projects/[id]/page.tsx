@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Plus, MapPin, Calendar, Clock, Download, MoreVertical, Image as ImageIcon, ChevronRight, FileText } from "lucide-react";
 import prisma from "@/lib/prisma"; // Real DB import
+import { requireAdmin } from "@/lib/auth";
 import { notFound } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -10,6 +11,7 @@ import { UpdateCardMenu } from "@/components/update-card-menu";
 
 // Define the component as async to allow server-side data fetching
 export default async function ProjectDetailsPage({ params }: { params: Promise<{ id: string }> }) {
+  await requireAdmin();
   const projectId = (await params).id;
   
   // Fetch real data from DB
