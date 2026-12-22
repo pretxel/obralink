@@ -1,95 +1,15 @@
 "use client";
 
-import { useState } from "react";
-import { Lock, ArrowRight, MapPin, Calendar, Image as ImageIcon, ChevronRight, FileText } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { MapPin, Calendar, Image as ImageIcon, ChevronRight, FileText } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-
-import { authenticateShareAccess } from "@/app/actions";
 
 interface Props {
   project: any;
   updates: any[];
-  initialAuthenticated?: boolean;
 }
 
-export default function PublicProjectView({ project, updates, initialAuthenticated = false }: Props) {
-  const [password, setPassword] = useState("");
-  // Don't rely on client-side env var for validation anymore, use server action
-  // const DEMO_PASSWORD = process.env.NEXT_PUBLIC_DEMO_PASSWORD || "123"; 
-
-  const [isAuthenticated, setIsAuthenticated] = useState(initialAuthenticated);
-  const [error, setError] = useState(false);
-  const [loading, setLoading] = useState(false);
-
-  const handleLogin = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setLoading(true);
-    setError(false);
-    
-    try {
-        const result = await authenticateShareAccess(password, project.shareToken);
-        if (result.success) {
-            setIsAuthenticated(true);
-        } else {
-            setError(true);
-        }
-    } catch (err) {
-        console.error(err);
-        setError(true);
-    } finally {
-        setLoading(false);
-    }
-  };
-
-  if (!isAuthenticated) {
-    return (
-      <div className="min-h-screen bg-background flex flex-col items-center justify-center p-4">
-        <div className="w-full max-w-md">
-          <div className="text-center mb-8">
-            <div className="inline-flex items-center justify-center h-12 w-12 rounded-xl bg-primary text-primary-foreground mb-4 shadow-lg shadow-primary/20">
-              <Lock size={24} />
-            </div>
-            <h1 className="text-2xl font-bold mb-2 tracking-tight">Acceso a Proyecto</h1>
-            <p className="text-muted-foreground">
-              Por favor introduce el código de acceso para visualizar el proyecto <strong>{project.name}</strong>.
-            </p>
-          </div>
-
-          <Card className="shadow-xl">
-            <CardContent className="p-8">
-              <form onSubmit={handleLogin} className="space-y-6">
-                <div className="space-y-2">
-                  <Label htmlFor="password">Contraseña de acceso</Label>
-                  <Input 
-                    id="password"
-                    type="password" 
-                    className={`text-lg tracking-widest ${error ? 'border-destructive focus-visible:ring-destructive' : ''}`}
-                    placeholder="••••••••"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    autoFocus
-                  />
-                  {error && <span className="text-destructive text-sm mt-1">Contraseña incorrecta</span>}
-                </div>
-                <Button type="submit" size="lg" className="w-full shadow-lg shadow-primary/20">
-                  Ver Avances <ArrowRight size={18} className="ml-2" />
-                </Button>
-              </form>
-            </CardContent>
-          </Card>
-          
-          <p className="text-center text-xs text-muted-foreground mt-8">
-            Protegido por ObraLink Secure Share
-          </p>
-        </div>
-      </div>
-    );
-  }
-
+export default function PublicProjectView({ project, updates }: Props) {
   // --- Authenticated View (Read Only Timeline) ---
   return (
     <div className="min-h-screen bg-background pb-20">
