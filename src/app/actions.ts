@@ -6,60 +6,52 @@ import { redirect } from "next/navigation";
 // import { Stage } from "@prisma/client"; // Removed to avoid lint error until restart
 type Stage = "Demolicion" | "Cimentacion" | "Estructura" | "Instalaciones" | "Acabados" | "Entrega";
 
-import { put } from "@vercel/blob";
+import { endAdminSession, requireAdmin, startAdminSession, startShareSession } from "@/lib/auth";
+import { passwordMatches } from "@/lib/session-token";
 
-import { cookies } from "next/headers";
+export type AuthState = { error?: string };
 
-export async function authenticateShareAccess(password: string, token: string) {
-    const expected = process.env.NEXT_PUBLIC_DEMO_PASSWORD || "123";
-
-    if (password === expected) {
-        const cookieStore = await cookies();
-        cookieStore.set(`share_success_${token}`, 'true', {
-            maxAge: 3600, // 1 hour
-            httpOnly: true,
-            secure: process.env.NODE_ENV === 'production',
-            path: '/'
-        });
-        return { success: true };
+export async function login(_prevState: AuthState, formData: FormData): Promise<AuthState> {
+    if (!passwordMatches(formData.get("password"), process.env.ADMIN_PASSWORD)) {
+        return { error: "Contraseña incorrecta" };
     }
-    return { success: false };
+    if (!(await startAdminSession())) {
+        return { error: "El acceso no está configurado" };
+    }
+    redirect("/dashboard");
+}
+
+export async function logout() {
+    await endAdminSession();
+    redirect("/login");
+}
+
+export async function authenticateShareAccess(token: string, _prevState: AuthState, formData: FormData): Promise<AuthState> {
+    if (!passwordMatches(formData.get("password"), process.env.SHARE_PASSWORD)) {
+        return { error: "Contraseña incorrecta" };
+    }
+    if (!(await startShareSession(token))) {
+        return { error: "El acceso no está configurado" };
+    }
+    redirect(`/public/share/${encodeURIComponent(token)}`);
 }
 
 // Tip: In a real app, validate with Zod
 export async function createProjectUpdate(projectId: string, prevState: any, formData: FormData) {
+    await requireAdmin();
+
     const title = formData.get("title") as string;
     const description = formData.get("description") as string;
     const dateStr = formData.get("date") as string;
     const stage = formData.get("stage") as Stage;
 
-    // Extract files (can be multiple)
-    const files = formData.getAll("images") as File[];
     // Extract already uploaded URLs (from client-side upload)
-    const existingUrls = formData.getAll("imageUrls") as string[];
+    const imageUrls = formData.getAll("imageUrls") as string[];
 
     // Basic validation
     if (!title || !dateStr || !stage) {
         return { message: "Faltan campos obligatorios" };
     }
-
-    // Upload images to Vercel Blob (Server-Side Fallback)
-    const newImageUrls: string[] = [];
-    if (files.length > 0 && files[0].size > 0) {
-        try {
-            const uploadPromises = files.map(file =>
-                put(`projects/${projectId}/${Date.now()}-${Math.random().toString(36).substring(2, 9)}-${file.name}`, file, { access: 'public' })
-            );
-            const blobResults = await Promise.all(uploadPromises);
-            blobResults.forEach(blob => newImageUrls.push(blob.url));
-        } catch (error) {
-            console.error("Blob Upload Error:", error);
-            // We continue even if server upload fails if we have existing URLs? 
-            // Or return error? Let's log and maybe warn.
-        }
-    }
-
-    const finalImageUrls = [...existingUrls, ...newImageUrls];
 
     // Ensure project exists (or handle error gracefully)
     // For this demo, if using a mock ID "1", this might fail if DB is empty.
@@ -76,7 +68,7 @@ export async function createProjectUpdate(projectId: string, prevState: any, for
                 description,
                 date: new Date(dateStr),
                 stage: stage,
-                images: finalImageUrls,
+                images: imageUrls,
                 responsableId: "demo-user", // Hardcoded for prototype
             },
         });
@@ -90,49 +82,17 @@ export async function createProjectUpdate(projectId: string, prevState: any, for
     redirect(`/dashboard/projects/${projectId}`);
 }
 
-export async function createDemoProject() {
-    try {
-        // Check if demo project exists or create it
-        const existing = await prisma.project.findFirst({
-            where: { name: "Residencia Villa Verde - Demo" }
-        });
-
-        if (existing) {
-            if (!existing.shareToken) {
-                return await prisma.project.update({
-                    where: { id: existing.id },
-                    data: { shareToken: crypto.randomUUID() }
-                });
-            }
-            return existing;
-        }
-
-        const project = await prisma.project.create({
-            data: {
-                name: "Residencia Villa Verde - Demo",
-                address: "Calle Falsa 123",
-                clientName: "Cliente Demo",
-                startDate: new Date(),
-                status: "ACTIVE",
-                shareToken: crypto.randomUUID()
-            }
-        });
-        return project;
-    } catch (error) {
-        console.error("Failed to seed demo project:", error);
-        throw error;
-    }
-}
-
 export async function deleteEvidence(projectId: string, updateId: string, imageUrl: string) {
+    await requireAdmin();
+
     try {
-        const update = await prisma.progressUpdate.findUnique({ where: { id: updateId } });
+        const update = await prisma.progressUpdate.findUnique({ where: { id: updateId, projectId } });
         if (!update) throw new Error("Update not found");
 
         const newImages = update.images.filter(img => img !== imageUrl);
 
         await prisma.progressUpdate.update({
-            where: { id: updateId },
+            where: { id: updateId, projectId },
             data: { images: newImages }
         });
 
@@ -146,8 +106,10 @@ export async function deleteEvidence(projectId: string, updateId: string, imageU
 }
 
 export async function deleteProjectUpdate(projectId: string, updateId: string) {
+    await requireAdmin();
+
     try {
-        await prisma.progressUpdate.delete({ where: { id: updateId } });
+        await prisma.progressUpdate.delete({ where: { id: updateId, projectId } });
         revalidatePath(`/dashboard/projects/${projectId}`);
         return { success: true };
     } catch (error) {

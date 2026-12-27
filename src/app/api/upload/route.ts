@@ -1,6 +1,9 @@
-
 import { handleUpload, type HandleUploadBody } from '@vercel/blob/client';
 import { NextResponse } from 'next/server';
+import { isAdmin } from '@/lib/auth';
+import { ALLOWED_CONTENT_TYPES, MAX_UPLOAD_BYTES, contentTypeFor } from '@/lib/upload-policy';
+
+class UnauthorizedError extends Error {}
 
 export async function POST(request: Request): Promise<NextResponse> {
     const body = (await request.json()) as HandleUploadBody;
@@ -10,15 +13,12 @@ export async function POST(request: Request): Promise<NextResponse> {
             body,
             request,
             onBeforeGenerateToken: async (pathname) => {
-                // In a real app, check user auth here here!
-                // const user = await auth();
-                // if (!user) throw new Error('Unauthorized');
+                if (!(await isAdmin())) throw new UnauthorizedError('No autorizado');
+                if (!contentTypeFor(pathname)) throw new Error('Tipo de archivo no permitido');
 
                 return {
-                    // Allow all content types by not specifying allowedContentTypes
-                    tokenPayload: JSON.stringify({
-                        // optional payload
-                    }),
+                    allowedContentTypes: ALLOWED_CONTENT_TYPES,
+                    maximumSizeInBytes: MAX_UPLOAD_BYTES,
                 };
             },
         });
@@ -27,7 +27,7 @@ export async function POST(request: Request): Promise<NextResponse> {
     } catch (error) {
         return NextResponse.json(
             { error: (error as Error).message },
-            { status: 400 },
+            { status: error instanceof UnauthorizedError ? 401 : 400 },
         );
     }
 }

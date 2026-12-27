@@ -14,14 +14,14 @@
 
 ### Public Client Sharing
 - **Secure Access**: Share project updates via unique, token-based URLs
-- **Password Protection**: Client access protected with customizable passwords
-- **Session Management**: 1-hour cookie-based sessions for seamless browsing
+- **Password Protection**: Client access protected with a server-side password
+- **Session Management**: 1-hour signed-cookie sessions, valid only for the link they were opened with
 - **Read-Only View**: Clients can view updates and download files without editing permissions
 - **Responsive Design**: Optimized for desktop and mobile viewing
 
 ### File Management
-- **Multi-Format Support**: Upload images, PDFs, and various document types
-- **Vercel Blob Storage**: Cloud storage with up to 3GB body size for large uploads
+- **Multi-Format Support**: Upload images, videos, PDFs, Office documents, text, ZIP and DWG/DXF drawings
+- **Vercel Blob Storage**: Cloud storage with direct browser uploads, up to 500 MB per file
 - **File Preview**: Automatic image previews and file type icons
 - **Download Capability**: Direct download links for all attachments
 - **Evidence Deletion**: Remove individual files or entire updates from the dashboard
@@ -39,7 +39,7 @@
 
 ## Prerequisites
 
-- Node.js 18+
+- Node.js 20.9+
 - PostgreSQL database
 - Vercel account (for Blob storage)
 
@@ -58,7 +58,7 @@
 
 3. **Set up environment variables**
 
-   Create a `.env.local` file in the root directory:
+   Copy `.env.example` to `.env.local` and fill it in:
    ```env
    # Database
    DATABASE_URL="postgresql://user:password@localhost:5432/obralink"
@@ -66,9 +66,22 @@
    # Vercel Blob Storage
    BLOB_READ_WRITE_TOKEN="your_vercel_blob_token"
 
+   # Dashboard password, used at /login
+   ADMIN_PASSWORD="a_long_random_password"
+
    # Password used to protect public share links
-   SHARE_PASSWORD="your_share_password"
+   SHARE_PASSWORD="a_different_long_password"
+
+   # Signs session cookies, at least 32 characters: openssl rand -base64 32
+   SESSION_SECRET=""
    ```
+
+   There are no default passwords. Without `ADMIN_PASSWORD`, `SHARE_PASSWORD` or
+   `SESSION_SECRET`, the matching access stays closed. In production, set them in the
+   hosting provider before deploying. `NEXT_PUBLIC_DEMO_PASSWORD` is no longer used.
+
+   Admin sessions last 8 hours. Changing a password does not end open sessions; changing
+   `SESSION_SECRET` ends all of them.
 
 4. **Set up the database**
    ```bash
@@ -76,9 +89,10 @@
    npx prisma db push
    ```
 
-5. **Seed demo data** (optional)
+5. **Create a project**
 
-   Start the dev server and visit `http://localhost:3000/api/seed` to create a demo project.
+   There is no project form yet. Run `npx prisma studio`, add a `Project` and set
+   `shareToken` to a random value such as the output of `uuidgen`.
 
 6. **Run the development server**
    ```bash
@@ -96,8 +110,8 @@ src/
 │   ├── actions.ts                # Server actions (create, delete, authenticate)
 │   ├── layout.tsx                # Root layout
 │   ├── api/
-│   │   ├── upload/               # Vercel Blob upload endpoint
-│   │   └── seed/                 # Demo data seeding endpoint
+│   │   └── upload/               # Vercel Blob upload endpoint (admin only)
+│   ├── login/                    # Admin login
 │   ├── dashboard/
 │   │   └── projects/
 │   │       └── [id]/
@@ -111,6 +125,9 @@ src/
 │   ├── delete-update-button.tsx
 │   └── delete-evidence-button.tsx
 ├── lib/
+│   ├── auth.ts                   # requireAdmin and share access checks
+│   ├── session-token.ts          # Signed session tokens
+│   ├── upload-policy.ts          # Accepted file types and size limit
 │   ├── prisma.ts                 # Prisma singleton
 │   └── utils.ts
 ├── types/
@@ -136,18 +153,17 @@ src/
 
 | Method | Path | Description |
 |--------|------|-------------|
-| `POST` | `/api/upload` | Upload files to Vercel Blob |
-| `GET` | `/api/seed` | Seed a demo project |
+| `POST` | `/api/upload` | Issue an upload token for Vercel Blob (admin only) |
 
 ## Server Actions
 
 | Action | Description |
 |--------|-------------|
+| `login` / `logout` | Start and end the admin session |
 | `authenticateShareAccess` | Validates share password and sets session cookie |
-| `createProjectUpdate` | Creates an update with file uploads |
-| `deleteProjectUpdate` | Deletes an update and its evidence |
-| `deleteEvidence` | Removes a single image from an update |
-| `createDemoProject` | Seeds initial demo data |
+| `createProjectUpdate` | Creates an update (admin only) |
+| `deleteProjectUpdate` | Deletes an update and its evidence (admin only) |
+| `deleteEvidence` | Removes a single image from an update (admin only) |
 
 ## License
 

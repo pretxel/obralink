@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { LayoutDashboard, FolderKanban, Users, Settings, LogOut } from "lucide-react";
+import { logout } from "@/app/actions";
 
 export default function DashboardLayout({
   children,
@@ -34,10 +35,12 @@ export default function DashboardLayout({
         </nav>
 
         <div className="p-4 border-t" style={{ borderColor: 'var(--color-border)' }}>
-          <button className="flex items-center gap-3 px-3 py-2 w-full text-[var(--color-text-muted)] hover:text-red-500 transition-colors">
-            <LogOut size={20} />
-            <span>Cerrar Sesión</span>
-          </button>
+          <form action={logout}>
+            <button type="submit" className="flex items-center gap-3 px-3 py-2 w-full text-[var(--color-text-muted)] hover:text-red-500 transition-colors">
+              <LogOut size={20} />
+              <span>Cerrar Sesión</span>
+            </button>
+          </form>
         </div>
       </aside>
 
